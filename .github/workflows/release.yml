@@ -1,0 +1,39 @@
+name: Package release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test ./cli -run TestTerminal -count=1
+      - run: go test ./core -run 'TestCatalogueRegression|TestMalformedCatalogue|TestSpecialCases' -count=1
+      - name: Build archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for target in windows/amd64 windows/arm64 linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 android/arm64; do
+            os=${target%/*}; arch=${target#*/}; name=bookbasket; stage=$(mktemp -d)
+            if [[ $os == windows ]]; then name=bookbasket.exe; fi
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -o "$stage/$name" ./cmd/bookbasket
+            cp LICENSE CREDITS.md README.md "$stage/"
+            base="bookbasket-${GITHUB_REF_NAME}-${os}-${arch}"
+            if [[ $os == windows ]]; then
+              (cd "$stage" && zip -q "$GITHUB_WORKSPACE/dist/$base.zip" ./*)
+            else
+              tar -czf "dist/$base.tar.gz" -C "$stage" .
+            fi
+            rm -rf "$stage"
+          done
+          (cd dist && sha256sum *.zip *.tar.gz > SHA256SUMS.txt)
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --title "BookBasket $GITHUB_REF_NAME" --notes "Review checksums and platform testing status before publishing. See README."

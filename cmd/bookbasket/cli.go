@@ -1,0 +1,68 @@
+package main
+
+import (
+	"errors"
+	"strings"
+
+	"github.com/davecgh/go-spew/spew"
+	"github.com/ericthebanana0612/bookbasket/cli"
+	"github.com/spf13/cobra"
+)
+
+var cliConfig cli.Config
+
+func init() {
+	rootCmd.AddCommand(cliCmd)
+	cliCmd.AddCommand(downloadCmd)
+	cliCmd.AddCommand(searchCmd)
+
+}
+
+var cliCmd = &cobra.Command{
+	Use:   "cli",
+	Short: "Run BookBasket from the terminal in interactive CLI mode.",
+	Run: func(cmd *cobra.Command, args []string) {
+		cli.StartInteractive(cliConfig)
+	},
+}
+
+func configureCLI(cmd *cobra.Command, args []string) {
+	cliConfig.Version = globalFlags.UserAgent
+	cliConfig.UserName = globalFlags.UserName
+	cliConfig.Server = globalFlags.Server
+	cliConfig.Log = globalFlags.Log
+	cliConfig.SearchBot = globalFlags.SearchBot
+	cliConfig.EnableTLS = globalFlags.EnableTLS
+
+	if debug {
+		spew.Dump(cliConfig)
+	}
+}
+
+var downloadCmd = &cobra.Command{
+	Use:     "download [flags] identifier",
+	Short:   "Downloads a single file and exits.",
+	Example: `bookbasket cli download '!Oatmeal - Jane Austen - Emma.epub'`,
+	Args: func(cmd *cobra.Command, args []string) error {
+		err := cobra.ExactArgs(1)(cmd, args)
+		if err != nil {
+			return err
+		}
+		if !strings.HasPrefix(args[0], "!") {
+			return errors.New("identifier must begin with '!'")
+		}
+		return nil
+	},
+	Run: func(cmd *cobra.Command, args []string) {
+		cli.StartDownload(cliConfig, args[0])
+	},
+}
+
+var searchCmd = &cobra.Command{
+	Use:   "search",
+	Short: "Searches for a book and exits.",
+	Args:  cobra.ExactArgs(1),
+	Run: func(cmd *cobra.Command, args []string) {
+		cli.StartSearch(cliConfig, args[0])
+	},
+}

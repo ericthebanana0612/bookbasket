@@ -1,0 +1,16 @@
+/build/
+/dist/
+/bookbasket
+/bookbasket.exe
+*.test
+*.log
+*.bak
+.env
+*.pem
+*.key
+
+/dist/
+/bookbasket
+/bookbasket.exe
+*.log
+.env
