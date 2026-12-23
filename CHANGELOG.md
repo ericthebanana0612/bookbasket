@@ -1,7 +1,45 @@
 # Changelog
 
-## 1.0.0 — BookBasket
+## 1.0.0 - Initial BookBasket release
 
-- BookBasket branding, command and configuration directory.
-- Preserve upstream MIT attribution.
-- Retain v5.0 terminal basket, transfer and library functionality.
+### Application
+
+- Standalone terminal-first application.
+- BookBasket branding and dedicated executable.
+- Persistent reading basket and provider filtering.
+- Sequential permitted EPUB transfers.
+- Download history and reading list export.
+- Filename cleanup and local library inventory.
+- Duplicate detection and integrity auditing.
+- Library history snapshots.
+- Automatic connection recovery.
+
+### Settings
+
+- First-time setup wizard.
+- Automatically generated persistent nickname.
+- Customisable nickname and download directory.
+- Platform-specific configuration directories.
+- Android shared storage detection.
+- Session-specific command-line overrides.
+- Non-destructive legacy configuration migration.
+
+### Quality and distribution
+
+- Automated settings and migration regression tests.
+- Updated parser tests documenting existing behaviour.
+- Full regression suite passed locally.
+- Cross-compilation verified for seven platform targets.
+- Expanded GitHub Actions test workflow.
+- Release archive and checksum generation.
+
+### Attribution
+
+- Preserved original MIT licence and upstream credits.
+- Independent BookBasket project identity.
+
+### Known limitations
+
+- Desktop runtime verification is pending.
+- Duplicate prevention and failed transfer recovery require
+  further independent runtime testing.

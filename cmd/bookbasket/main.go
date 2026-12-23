@@ -3,9 +3,8 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
+
 	"strings"
-	"time"
 
 	"github.com/ericthebanana0612/bookbasket/cli"
 	"github.com/spf13/cobra"
@@ -27,22 +26,63 @@ var rootCmd = &cobra.Command{
 }
 
 func init() {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		home = "."
-	}
-	dir := filepath.Join(home, "Downloads", "BookBasket")
 	f := rootCmd.PersistentFlags()
-	f.StringVarP(&globalFlags.UserName, "name", "n", fmt.Sprintf("bb%d", time.Now().UnixNano()%1000000000), "IRC nickname")
+	f.StringVarP(&globalFlags.UserName, "name", "n", "", "IRC nickname")
 	f.StringVarP(&globalFlags.Server, "server", "s", "irc.irchighway.net:6697", "IRC server")
 	f.BoolVar(&globalFlags.EnableTLS, "tls", true, "Use TLS")
 	f.BoolVarP(&globalFlags.Log, "log", "l", false, "Save raw IRC logs")
 	f.StringVar(&globalFlags.SearchBot, "searchbot", "search", "Search bot")
 	f.StringVarP(&globalFlags.UserAgent, "useragent", "u", "OpenBooks "+ircVersion, "IRC compatibility user agent")
 	_ = f.MarkHidden("useragent")
-	f.StringVarP(&cliConfig.Dir, "dir", "d", dir, "Ebook directory")
+	f.StringVarP(&cliConfig.Dir, "dir", "d", "", "Ebook directory")
 	f.BoolVar(&debug, "debug", false, "Debug configuration")
 	rootCmd.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
+
+		if err := cli.MigrateLegacyData(); err != nil {
+			return fmt.Errorf("migration failed: %w", err)
+		}
+
+		interactive := cmd == rootCmd || cmd == cliCmd
+
+		if interactive &&
+			!cmd.Flags().Changed("name") &&
+			!cmd.Flags().Changed("dir") {
+
+			info, statErr := os.Stdin.Stat()
+
+			if statErr == nil && info.Mode()&os.ModeCharDevice != 0 {
+				needed, err := cli.NeedsSetup()
+				if err != nil {
+					return err
+				}
+
+				if needed {
+					completed, err := cli.RunSetup(os.Stdin, os.Stdout)
+					if err != nil {
+						return err
+					}
+
+					if !completed {
+						os.Exit(0)
+					}
+				}
+			}
+		}
+
+		settings, err := cli.LoadSettings()
+
+		if err != nil {
+			return fmt.Errorf("could not load settings: %w", err)
+		}
+
+		if !cmd.Flags().Changed("name") {
+			globalFlags.UserName = settings.Nickname
+		}
+
+		if !cmd.Flags().Changed("dir") {
+			cliConfig.Dir = settings.DownloadDirectory
+		}
+
 		if strings.TrimSpace(globalFlags.UserName) == "" {
 			return fmt.Errorf("IRC nickname cannot be empty")
 		}

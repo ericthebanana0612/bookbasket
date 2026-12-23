@@ -110,9 +110,7 @@ func startEnhanced(config Config) {
 					provider, providerErrors[provider])
 			}
 
-			home, _ := os.UserHomeDir()
-			logPath := filepath.Join(home,
-				".openbooks-parser-errors.log")
+			logPath := filepath.Join(SettingsDir(), "parser-errors.log")
 
 			var report strings.Builder
 
@@ -212,8 +210,7 @@ func startEnhanced(config Config) {
 	epubOnly := true
 	var results []core.BookDetail
 
-	home, _ := os.UserHomeDir()
-	settingsDir := filepath.Join(home, ".config", "bookbasket")
+	settingsDir := SettingsDir()
 	settingsFile := filepath.Join(settingsDir, "terminal.json")
 
 	type preferences struct {
@@ -718,7 +715,7 @@ func startEnhanced(config Config) {
 					continue
 				}
 				if choice == "e" {
-					path := filepath.Join(home, "bookbasket-reading-list.txt")
+					path := filepath.Join(config.Dir, "bookbasket-reading-list.txt")
 					var report strings.Builder
 					for _, b := range basket {
 						fmt.Fprintf(&report, "%s\n", terminalBookName(b))
@@ -752,19 +749,103 @@ func startEnhanced(config Config) {
 					break
 				}
 			}
+
 		case "6":
-			fmt.Printf("Page size: %d (5-100; blank to keep): ", prefs.PageSize)
-			v := read()
-			if v != "" {
-				n, err := strconv.Atoi(v)
-				if err == nil && n >= 5 && n <= 100 {
-					prefs.PageSize = n
-					savePrefs()
-				} else {
-					fmt.Println("Invalid page size")
+			settings, err := LoadSettings()
+			if err != nil {
+				fmt.Println("Settings error:", err)
+				continue
+			}
+
+		settingsMenu:
+			for {
+				fmt.Println("\n===== BOOKBASKET SETTINGS =====")
+				fmt.Println("Nickname:", settings.Nickname)
+				fmt.Println("Download directory:", settings.DownloadDirectory)
+				fmt.Println("Page size:", prefs.PageSize)
+				fmt.Println("Active nickname:", config.UserName)
+				fmt.Println("Active directory:", config.Dir)
+				fmt.Println()
+				fmt.Println("[1] Change nickname")
+				fmt.Println("[2] Change download directory")
+				fmt.Println("[3] Change page size")
+				fmt.Println("[4] Reset connection and directory settings")
+				fmt.Println("[0] Return to main menu")
+				fmt.Print("Select: ")
+
+				switch read() {
+				case "1":
+					fmt.Print("New nickname (blank to cancel): ")
+					v := read()
+					if v == "" {
+						continue
+					}
+					next := settings
+					next.Nickname = v
+
+					if err := SaveSettings(next); err != nil {
+						fmt.Println("Settings error:", err)
+					} else {
+						settings = next
+						fmt.Println("Saved. Restart BookBasket to apply.")
+					}
+
+				case "2":
+					fmt.Print("New download directory (blank to cancel): ")
+					v := read()
+					if v == "" {
+						continue
+					}
+					v = strings.Trim(v, "\"")
+					dir, err := filepath.Abs(v)
+					if err != nil {
+						fmt.Println(err)
+						continue
+					}
+					if err := os.MkdirAll(dir, 0700); err != nil {
+						fmt.Println(err)
+						continue
+					}
+
+					next := settings
+					next.DownloadDirectory = dir
+
+					if err := SaveSettings(next); err != nil {
+						fmt.Println("Settings error:", err)
+					} else {
+						settings = next
+						fmt.Println("Saved. Restart BookBasket to apply.")
+					}
+
+				case "3":
+					fmt.Print("Page size (5-100): ")
+					n, err := strconv.Atoi(read())
+					if err == nil && n >= 5 && n <= 100 {
+						prefs.PageSize = n
+						savePrefs()
+					} else {
+						fmt.Println("Invalid page size.")
+					}
+
+				case "4":
+					fmt.Print("Reset nickname and directory? (y/N): ")
+					if strings.EqualFold(read(), "y") {
+						next := DefaultSettings()
+						if err := SaveSettings(next); err != nil {
+							fmt.Println("Settings error:", err)
+						} else {
+							settings = next
+							fmt.Println("Defaults restored. Restart to apply.")
+						}
+					}
+
+				case "0":
+					break settingsMenu
+
+				default:
+					fmt.Println("Invalid selection.")
 				}
 			}
-			fmt.Println("Download directory:", config.Dir)
 		case "10":
 			records, err := scanLibrary(config.Dir)
 			if err != nil {
@@ -796,7 +877,7 @@ func startEnhanced(config Config) {
 				fmt.Println(err)
 				continue
 			}
-			path := filepath.Join(home, ".config", "bookbasket", "library-history.json")
+			path := filepath.Join(settingsDir, "library-history.json")
 			if err := recordLocalSnapshot(path, records); err != nil {
 				fmt.Println(err)
 			} else {
@@ -811,7 +892,7 @@ func startEnhanced(config Config) {
 			for _, r := range records {
 				fmt.Printf("%s | %s\n", r.Name, r.Status)
 			}
-			path := filepath.Join(home, ".config", "bookbasket", "library-audit.json")
+			path := filepath.Join(settingsDir, "library-audit.json")
 			if err := saveTerminalJSON(path, records); err != nil {
 				fmt.Println(err)
 			} else {

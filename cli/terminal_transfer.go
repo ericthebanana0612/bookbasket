@@ -114,7 +114,11 @@ func runPermittedTransfer(ctx context.Context, config Config, identifier string)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	nick := config.UserName + "q"
+	nick := config.UserName
+	if len(nick) > 29 {
+		nick = nick[:29]
+	}
+	nick += "q"
 	if config.UserName == "" {
 		nick = fmt.Sprintf("obq%d", time.Now().Unix()%1000000)
 	}

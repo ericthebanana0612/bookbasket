@@ -93,11 +93,20 @@ func getLastSearchTime() time.Time {
 
 func setLastSearchTime() {
 	timestampFilePath := filepath.Join(os.TempDir(), ".openbooks")
-	_, err := os.Stat(timestampFilePath)
 
-	if errors.Is(err, os.ErrNotExist) {
-		os.Create(timestampFilePath)
+	f, err := os.OpenFile(timestampFilePath, os.O_WRONLY|os.O_CREATE, 0600)
+	if err != nil {
+		log.Printf("Unable to open search timestamp: %v", err)
+		return
 	}
 
-	os.Chtimes(timestampFilePath, time.Now(), time.Now())
+	if err := f.Close(); err != nil {
+		log.Printf("Unable to close search timestamp: %v", err)
+		return
+	}
+
+	now := time.Now()
+	if err := os.Chtimes(timestampFilePath, now, now); err != nil {
+		log.Printf("Unable to update search timestamp: %v", err)
+	}
 }

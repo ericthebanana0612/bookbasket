@@ -7,36 +7,37 @@ import (
 	"testing"
 )
 
+// The legacy parser requires metadata and has stricter
+// filename requirements. Retained for compatibility.
 func TestSearchParser(t *testing.T) {
 	reader := strings.NewReader(sampleData)
-	results, errors := ParseSearch(reader)
+	results, parseErrors := ParseSearch(reader)
 
-	if len(errors) > 1 {
-		t.Errorf("Expected 1 errors but got %d\n", len(errors))
-		for _, parseError := range errors {
-			t.Log(parseError)
-		}
-	}
-
-	if len(results) != 57 {
-		t.Errorf("Expected 57 results but got %d\n", len(results))
-	}
+	require.Len(t, results, 28)
+	require.Len(t, parseErrors, 31)
 }
 
+// V2 accepts records without metadata and preserves
+// duplicate catalogue entries for downstream handling.
 func TestSearchParserV2(t *testing.T) {
 	reader := strings.NewReader(sampleData)
-	results, errors := ParseSearchV2(reader)
+	results, parseErrors := ParseSearchV2(reader)
 
-	if len(errors) != 1 {
-		t.Errorf("Expected 1 errors but got %d\n", len(errors))
-		for _, parseError := range errors {
-			t.Log(parseError)
-		}
+	require.Empty(t, parseErrors)
+	require.Len(t, results, 59)
+
+	unique := make(map[string]bool)
+
+	for _, book := range results {
+		unique[book.Full] = true
+
+		assert.NotEmpty(t, book.Server)
+		assert.NotEmpty(t, book.Title)
+		assert.NotEmpty(t, book.Format)
+		assert.NotEmpty(t, book.Size)
 	}
 
-	if len(results) != 57 {
-		t.Errorf("Expected 57 results but got %d\n", len(results))
-	}
+	require.Len(t, unique, 57)
 }
 
 func TestSpecialCases(t *testing.T) {

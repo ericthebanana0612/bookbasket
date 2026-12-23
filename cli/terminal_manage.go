@@ -81,6 +81,11 @@ func applyLocalRename(dir string, c localChange) error {
 	if err = os.Chtimes(dst, info.ModTime(), info.ModTime()); err != nil {
 		return err
 	}
+	// Windows requires the source handle to be closed
+	// before the original file can be removed.
+	if err = in.Close(); err != nil {
+		return err
+	}
 	if err = os.Remove(src); err != nil {
 		return err
 	}
