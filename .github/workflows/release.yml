@@ -14,6 +14,19 @@ jobs:
           go-version-file: go.mod
       - run: go test -count=1 ./...
       - run: go vet ./...
+      - name: Download and verify Android NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          curl --fail --location --retry 3 https://dl.google.com/android/repository/android-ndk-r27c-linux.zip -o "$RUNNER_TEMP/android-ndk.zip"
+
+          echo "090e8083a715fdb1a3e402d0763c388abb03fb4e  $RUNNER_TEMP/android-ndk.zip" | sha1sum -c -
+
+          unzip -q "$RUNNER_TEMP/android-ndk.zip" -d "$RUNNER_TEMP"
+
+          echo "NDK_HOME=$RUNNER_TEMP/android-ndk-r27c" >> "$GITHUB_ENV"
+
       - name: Build archives
         shell: bash
         run: |
@@ -22,7 +35,13 @@ jobs:
           for target in windows/amd64 windows/arm64 linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 android/arm64; do
             os=${target%/*}; arch=${target#*/}; name=bookbasket; stage=$(mktemp -d)
             if [[ $os == windows ]]; then name=bookbasket.exe; fi
-            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -o "$stage/$name" ./cmd/bookbasket
+            if [[ $os == android ]]; then
+              TOOLCHAIN="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+
+              CGO_ENABLED=1 GOOS=android GOARCH=arm64 CC="$TOOLCHAIN/aarch64-linux-android24-clang" go build -tags netcgo -trimpath -o "$stage/$name" ./cmd/bookbasket
+            else
+              CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -o "$stage/$name" ./cmd/bookbasket
+            fi
             cp LICENSE CREDITS.md README.md "$stage/"
             base="bookbasket-${GITHUB_REF_NAME}-${os}-${arch}"
             if [[ $os == windows ]]; then
