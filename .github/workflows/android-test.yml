@@ -18,8 +18,18 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Install Android NDK
         run: sdkmanager "ndk;27.2.12479018"
+
+      - name: Verify Android NDK
+        shell: bash
+        run: |
+          echo "Android SDK: $ANDROID_HOME"
+          sdkmanager --version
+          test -x "$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
 
       - name: Build Android ARM64
         shell: bash
