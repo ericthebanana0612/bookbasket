@@ -1,0 +1,62 @@
+name: Android compatibility test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install Android NDK
+        run: sdkmanager "ndk;27.2.12479018"
+
+      - name: Build Android ARM64
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+
+          mkdir -p dist
+
+          CGO_ENABLED=1 \
+          GOOS=android \
+          GOARCH=arm64 \
+          CC="$TOOLCHAIN/aarch64-linux-android24-clang" \
+          go build -tags netcgo -trimpath \
+          -o dist/bookbasket ./cmd/bookbasket
+
+      - name: Inspect executable
+        run: |
+          file dist/bookbasket
+          readelf -d dist/bookbasket
+          readelf -l dist/bookbasket
+          go version -m dist/bookbasket
+
+      - name: Package Android test build
+        run: |
+          tar -czf bookbasket-android-test.tar.gz \
+          -C dist bookbasket
+
+          sha256sum bookbasket-android-test.tar.gz \
+          > SHA256SUMS.txt
+
+      - name: Upload test build
+        uses: actions/upload-artifact@v4
+        with:
+          name: bookbasket-android-test
+          path: |
+            bookbasket-android-test.tar.gz
+            SHA256SUMS.txt
