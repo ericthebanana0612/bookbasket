@@ -1,9 +1,13 @@
 package irc
 
 import (
+	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"net"
+	"os"
+	"strings"
 	"sync"
 	"time"
 )
@@ -58,9 +62,18 @@ func (i *Conn) Write(p []byte) (int, error) {
 	return c.Write(p)
 }
 
-// Close closes the current socket.
+// detachSocket atomically removes the current socket.
+func (i *Conn) detachSocket() net.Conn {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+
+	c := i.Conn
+	i.Conn = nil
+	return c
+}
+
 func (i *Conn) Close() error {
-	c := i.sock()
+	c := i.detachSocket()
 	if c == nil {
 		return nil
 	}
@@ -95,34 +108,150 @@ func New(username, realname string) *Conn {
 }
 
 // Connect connects to the given server at port 6667
-func (i *Conn) Connect(address string, enableTLS bool) error {
+// tlsConfigForHost applies the certificate policy for IRC connections.
+func tlsConfigForHost(host string) *tls.Config {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+
+	return &tls.Config{
+		ServerName: host,
+		MinVersion: tls.VersionTLS12,
+		// Compatibility exception for IRCHighway's self-signed certificates.
+		InsecureSkipVerify: host == "irc.irchighway.net",
+	}
+}
+
+func dialEndpoint(ctx context.Context, address, host string, enableTLS bool) (net.Conn, error) {
 	dialer := &net.Dialer{
-		Timeout:   dialTimeout,
+		Timeout:   10 * time.Second,
 		KeepAlive: keepAlive,
 	}
 
-	var conn net.Conn
-	var err error
-	if enableTLS {
-		conn, err = tls.DialWithDialer(dialer, "tcp", address, &tls.Config{InsecureSkipVerify: true})
-	} else {
-		conn, err = dialer.Dial("tcp", address)
+	raw, err := dialer.DialContext(ctx, "tcp", address)
+	if err != nil {
+		return nil, fmt.Errorf("TCP connection to %s failed: %w", address, err)
 	}
 
+	if !enableTLS {
+		return raw, nil
+	}
+
+	conn := tls.Client(raw, tlsConfigForHost(host))
+
+	if err := conn.HandshakeContext(ctx); err != nil {
+		raw.Close()
+		return nil, fmt.Errorf("TLS handshake with %s failed: %w", address, err)
+	}
+
+	return conn, nil
+}
+
+func dialIRC(address string, enableTLS bool) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil, fmt.Errorf("invalid IRC server address %q: %w", address, err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), dialTimeout)
+	defer cancel()
+
+	addresses, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return nil, fmt.Errorf("DNS lookup for %s failed: %w", host, err)
+	}
+
+	if len(addresses) == 0 {
+		return nil, fmt.Errorf("DNS returned no addresses for %s", host)
+	}
+
+	return tryEndpoints(ctx, address, host, port, addresses, enableTLS, dialEndpoint)
+}
+
+func tryEndpoints(
+	ctx context.Context,
+	address, host, port string,
+	addresses []net.IPAddr,
+	enableTLS bool,
+	dial func(context.Context, string, string, bool) (net.Conn, error),
+) (net.Conn, error) {
+	var failures []error
+	seen := make(map[string]bool)
+
+	for _, ip := range addresses {
+		endpoint := net.JoinHostPort(ip.String(), port)
+
+		if seen[endpoint] {
+			continue
+		}
+		seen[endpoint] = true
+
+		if ctx.Err() != nil {
+			failures = append(failures, ctx.Err())
+			break
+		}
+
+		attemptCtx, attemptCancel := context.WithTimeout(ctx, 10*time.Second)
+		conn, err := dial(attemptCtx, endpoint, host, enableTLS)
+		attemptCancel()
+
+		if err == nil {
+			return conn, nil
+		}
+
+		failures = append(failures, err)
+	}
+
+	return nil, fmt.Errorf("all IRC endpoints for %s failed: %w",
+		address, errors.Join(failures...))
+}
+
+func (i *Conn) Connect(address string, enableTLS bool) error {
+	if enableTLS {
+		host, _, err := net.SplitHostPort(address)
+		if err == nil && tlsConfigForHost(host).InsecureSkipVerify {
+			fmt.Fprintln(os.Stderr, "WARNING: IRCHighway TLS is encrypted but server identity is not verified.")
+		}
+	}
+
+	conn, err := dialIRC(address, enableTLS)
 	if err != nil {
 		return err
 	}
 
-	i.mu.Lock()
-	i.Conn = conn
-	username := i.Username
-	i.mu.Unlock()
+	remote := conn.RemoteAddr().String()
 
+	if err := conn.SetDeadline(time.Now().Add(dialTimeout)); err != nil {
+		conn.Close()
+		return fmt.Errorf("registration deadline for %s failed: %w", remote, err)
+	}
+
+	username := i.CurrentNick()
 	user := "USER " + username + " 0 * :" + username + "\r\n"
 	nick := "NICK " + username + "\r\n"
 
-	i.Write([]byte(user))
-	i.Write([]byte(nick))
+	if _, err := conn.Write([]byte(user)); err != nil {
+		conn.Close()
+		return fmt.Errorf("IRC USER registration write to %s failed: %w", remote, err)
+	}
+
+	if _, err := conn.Write([]byte(nick)); err != nil {
+		conn.Close()
+		return fmt.Errorf("IRC NICK registration write to %s failed: %w", remote, err)
+	}
+
+	if err := conn.SetDeadline(time.Time{}); err != nil {
+		conn.Close()
+		return fmt.Errorf("clearing connection deadline for %s failed: %w", remote, err)
+	}
+
+	i.mu.Lock()
+	old := i.Conn
+	i.Conn = conn
+	i.mu.Unlock()
+
+	if old != nil {
+		old.Close()
+	}
+
 	return nil
 }
 
@@ -154,11 +283,16 @@ func (i *Conn) Nick(nick string) {
 }
 
 func (i *Conn) Disconnect() {
-	if !i.IsConnected() {
+	c := i.detachSocket()
+	if c == nil {
 		return
 	}
-	i.Write([]byte("QUIT :Goodbye\r\n"))
-	i.Close()
+
+	defer c.Close()
+
+	if err := c.SetWriteDeadline(time.Now().Add(2 * time.Second)); err == nil {
+		c.Write([]byte("QUIT :Goodbye\r\n"))
+	}
 }
 
 // SendMessage sends the given message string to the connected IRC server

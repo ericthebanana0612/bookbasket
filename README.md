@@ -244,3 +244,15 @@ See [CREDITS.md](CREDITS.md) and [upstream README](https://github.com/erictheban
 ## Licence
 
 Released under the [MIT License](LICENSE).
+
+## Connection security
+
+BookBasket supports TLS 1.2 and TLS 1.3.
+
+- Custom IRC servers require standard TLS certificate verification.
+- The default IRCHighway hostname has a compatibility exception for self-signed certificates.
+- IRCHighway connections are encrypted but the server identity is not verified. This leaves them vulnerable to impersonation and man-in-the-middle attacks.
+- BookBasket displays a warning when this compatibility exception is used.
+- Failed TLS connections never automatically fall back to plaintext.
+- Connection failover uses dynamically resolved DNS endpoints rather than hardcoded server addresses.
+- Plaintext connections require an explicit `--tls=false` option.
