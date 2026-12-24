@@ -2,6 +2,20 @@
 
 ## 1.0.0 - Initial BookBasket release
 
+### Connection reliability and security
+
+- Automatic failover across resolved IPv4 and IPv6 endpoints.
+- Recovery from TCP connection and TLS handshake failures.
+- Detailed DNS, TCP and TLS connection diagnostics.
+- Bounded connection and disconnection timeouts.
+- Improved socket lifecycle and connection state management.
+- Standard TLS certificate verification for custom servers.
+- Explicit TLS 1.2 minimum with TLS 1.3 support.
+- Visible warning for IRCHighway's unauthenticated TLS compatibility exception.
+- Dedicated connection, failover and certificate regression tests.
+- Linux race detection integrated into GitHub Actions.
+
+
 ### Application
 
 - Standalone terminal-first application.
