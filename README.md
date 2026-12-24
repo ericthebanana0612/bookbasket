@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="BookBasket" width="760">
+  <img src="https://raw.githubusercontent.com/ericthebanana0612/bookbasket/main/assets/banner.svg" alt="BookBasket" width="760">
 </p>
 
 <h1 align="center">BookBasket</h1>
@@ -70,7 +70,7 @@ Built with Go, BookBasket combines an interactive catalogue browser, persistent 
 | Linux | AMD64, ARM64 | Build verified |
 | Android / Termux | ARM64 | Runtime tested |
 
-Desktop runtime verification is pending.
+Automated tests pass on Windows, macOS and Linux. Interactive desktop runtime verification is pending. Android has been tested on a physical device.
 
 ## Installation
 
@@ -81,7 +81,7 @@ Extract the archive before launching BookBasket.
 
 ### Windows
 
-Open PowerShell in the extracted folder:
+Open the extracted folder in File Explorer. Right-click an empty area and select Open in Terminal, or type powershell into the address bar. Then run:
 
 ```powershell
 .\bookbasket.exe
@@ -105,6 +105,8 @@ chmod +x bookbasket
 ```
 
 Android shared storage may require permission.
+
+The precompiled Android release uses the native Android network resolver. Go, the Android NDK and root access are not required to run it.
 
 ## First-time setup
 
@@ -168,6 +170,10 @@ On Windows:
 go build -trimpath -o bookbasket.exe ./cmd/bookbasket
 ```
 
+### Building on Android
+
+When building directly in Termux, use its packaged Go toolchain. Official Android release binaries are built using the Android NDK and native DNS resolution.
+
 ## Verification
 
 Download SHA256SUMS.txt alongside your chosen release archive.
@@ -202,9 +208,21 @@ go mod verify
 
 BookBasket includes tests for catalogue parsing, connection recovery, persistent settings, first-time setup and configuration migration.
 
+## Troubleshooting
+
+| Problem | Suggested action |
+|---------|------------------|
+| Connection failed or EOF | Check your internet connection and try again later |
+| Connection timeout | Check whether your network permits IRC connections |
+| Permission denied on Android | Run `termux-setup-storage` and check storage permissions |
+| Executable will not launch | Check that you downloaded the correct platform and architecture |
+| Settings changes not applied | Restart BookBasket |
+
 ## Privacy
 
 Configuration and library information are stored locally.
+
+IRC nicknames, search requests and connection information are transmitted to external IRC services during use. Those services operate independently of BookBasket.
 
 Optional raw IRC logs may contain private information.
 Review logs before sharing them publicly.
@@ -221,7 +239,7 @@ Derived from OpenBooks by Evan Buss, with inherited improvements from Cullen B. 
 
 BookBasket is an independent derivative project, not an official OpenBooks release.
 
-See [CREDITS.md](CREDITS.md) and [upstream README](README.upstream.md).
+See [CREDITS.md](CREDITS.md) and [upstream README](https://github.com/ericthebanana0612/bookbasket/blob/main/README.upstream.md).
 
 ## Licence
 
